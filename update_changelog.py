@@ -20,6 +20,7 @@ import sys
 import json
 import logging
 import datetime
+import html
 import re
 import time
 from typing import Optional
@@ -276,7 +277,6 @@ Return a JSON array (no markdown fences, no preamble). Each object must have:
   "date_iso": "YYYY-MM-DD",
   "date_human": "Month D, YYYY",
   "category": "Process" | "Tooling" | "Docs" | "Policy" | "On-call",
-  "category_color": "blue" | "purple" | "green" | "red" | "yellow",
   "title": "Bold one-line title",
   "summary": "2-5 sentences. What changed, why it matters, any action required.",
   "source_url": "https://...",
@@ -330,17 +330,42 @@ Review all of the above and return a JSON array of changelog entries following t
 # Build HTML rows
 # ---------------------------------------------------------------------------
 
+# Confluence status-lozenge colours (match the "Categories" legend on the changelog page).
+CATEGORY_COLOURS = {
+    "Process": "Blue",
+    "Tooling": "Purple",
+    "Docs": "Green",
+    "Policy": "Red",
+    "On-call": "Yellow",
+}
+
+
+def category_lozenge(category: str) -> str:
+    """Storage-format status macro, i.e. a real coloured lozenge (a bare <span> renders as plain text)."""
+    colour = CATEGORY_COLOURS.get(category)
+    if colour is None:
+        log.warning("Unknown category %r; writing it as a grey lozenge", category)
+        colour = "Grey"
+    return (
+        '<ac:structured-macro ac:name="status" ac:schema-version="1">'
+        f'<ac:parameter ac:name="title">{html.escape(category)}</ac:parameter>'
+        f'<ac:parameter ac:name="colour">{colour}</ac:parameter>'
+        "</ac:structured-macro>"
+    )
+
+
 def build_table_rows(entries: list[dict]) -> str:
     """Convert entry dicts to Confluence storage-format HTML table rows."""
+    esc = lambda v: html.escape(str(v), quote=False)
     rows = []
     for e in entries:
         row = f"""<tr>
   <td><p><time datetime="{e['date_iso']}">{e['date_human']}</time></p></td>
-  <td><p><span data-type="status" data-color="{e['category_color']}">{e['category']}</span></p></td>
-  <td><p><strong>{e['title']}</strong></p></td>
-  <td><p>{e['summary']}</p></td>
-  <td><p><a href="{e['source_url']}">{e['source_label']}</a></p></td>
-  <td><p>{e['added_by']}</p></td>
+  <td><p>{category_lozenge(e['category'])}</p></td>
+  <td><p><strong>{esc(e['title'])}</strong></p></td>
+  <td><p>{esc(e['summary'])}</p></td>
+  <td><p><a href="{html.escape(e['source_url'])}">{esc(e['source_label'])}</a></p></td>
+  <td><p>{esc(e['added_by'])}</p></td>
 </tr>"""
         rows.append(row)
     return "\n".join(rows)
