@@ -3,6 +3,7 @@ version: 2.1
 # ---------------------------------------------------------------------------
 # Changelog bot pipeline
 # Runs daily at 17:00 UTC and pushes new entries to the Confluence changelog.
+# Runs monthly at 18:00 UTC on the 1st to archive entries older than three months.
 # All secrets are stored as CircleCI project environment variables.
 # ---------------------------------------------------------------------------
 
@@ -38,6 +39,21 @@ jobs:
           path: /tmp/changelog-bot.log
           destination: changelog-bot-run-log
 
+  archive-changelog:
+    executor:
+      name: python/default
+      tag: "3.12"
+    steps:
+      - checkout
+
+      - python/install-packages:
+          pkg-manager: pip
+          pip-dependency-file: requirements.txt
+
+      - run:
+          name: Archive changelog entries older than three months
+          command: python archive_changelog.py --normalize-categories --apply
+
 # ---------------------------------------------------------------------------
 # Workflows
 # ---------------------------------------------------------------------------
@@ -61,3 +77,8 @@ workflows:
               only: main
     jobs:
       - update-changelog
+
+  # Monthly archive — 18:00 UTC on the 1st, an hour after the daily bot
+  monthly-changelog-archive:
+    triggers:
+      - schedule:
